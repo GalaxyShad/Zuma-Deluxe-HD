@@ -232,6 +232,13 @@ static void _Game_GenerateChain(Engine *engine, Game* game) {
     if (!game->chain.isGenerating)
         return;
 
+    // empty chain: just spawn the first ball (reading balls[len-1] with
+    // len == 0 would be an out-of-bounds access)
+    if (game->chain.len == 0) {
+        BallChain_Append(&game->chain, game->lvl, game->settings);
+        return;
+    }
+
     if (game->isFirstTime && game->chain.len < game->settings->ballStartCount) {
         if (game->chain.balls[game->chain.len-1].pos >= 0.5) {
             BallChain_Append(&game->chain, game->lvl, game->settings);
@@ -403,7 +410,20 @@ void Game_Update(LevelMgr *levelMgr, Engine *engine, Game* game, int* inMenu, in
         game->dbMenu = DialogueBox_CreateMenu(engine);
     }
 
-    if (isShooted && !(int)game->frog.shift && game->btnMenu.state != BTN_CLICKED) {
+    // All colorInChain[] flags are cleared while the chain is empty (the
+    // normal state right after winning a level, during the outro). The
+    // recolor loops below must never run in that state, otherwise they
+    // spin forever and the game hard-freezes on the first mouse click.
+    bool anyColorInChain = false;
+    for (int i = 0; i < 6; i++) {
+        if (game->chain.colorInChain[i]) {
+            anyColorInChain = true;
+            break;
+        }
+    }
+
+    if (isShooted && !(int)game->frog.shift && game->btnMenu.state != BTN_CLICKED
+        && anyColorInChain && !game->isWon && !game->isLosed) {
         BulletsArr_AddBullet(&game->bullets, &game->frog);
         Engine_PlaySound(engine, SND_FIREBALL1);
 
@@ -415,7 +435,7 @@ void Game_Update(LevelMgr *levelMgr, Engine *engine, Game* game, int* inMenu, in
     }
 
     // Changing frog color if color not in chain
-    if (!(game->isLosed || game->isWon || game->chain.isEndReached) 
+    if (!(game->isLosed || game->isWon || game->chain.isEndReached) && anyColorInChain
         && (!game->chain.colorInChain[game->frog.nextColor] || !game->chain.colorInChain[game->frog.color])) {
         while(!game->chain.colorInChain[game->frog.nextColor])
             game->frog.nextColor = randInt(0, game->chain.ballColors-1);
@@ -425,7 +445,8 @@ void Game_Update(LevelMgr *levelMgr, Engine *engine, Game* game, int* inMenu, in
     }
 
 
-    if (game->chain.balls[BallChain_GetLastMovingBall(&game->chain)].pos > game->lvl->spiralLen * SLOWFACTOR_POS) {
+    if (game->chain.len > 0 &&
+        game->chain.balls[BallChain_GetLastMovingBall(&game->chain)].pos > game->lvl->spiralLen * SLOWFACTOR_POS) {
         if (game->chain.isEndReached)
             game->chain.speed = ROLLING_TO_PIT_SPEED;
         else
@@ -608,7 +629,8 @@ void Game_DrawFinish(Engine *engine, Game* game) {
     Animation_Set(&anim, 0, 1, 0);
     Animation_Draw(engine, &anim, game->finishPos.x, game->finishPos.y);
 
-    float dist_to_finish = game->lvl->spiralLen - game->chain.balls[0].pos;
+    float frontBallPos = (game->chain.len > 0) ? game->chain.balls[0].pos : 0.0f;
+    float dist_to_finish = game->lvl->spiralLen - frontBallPos;
     int frame = 12 * ((game->lvl->spiralLen * PIT_OPEN_POS - dist_to_finish) / (game->lvl->spiralLen * PIT_OPEN_POS));
     if (dist_to_finish < game->lvl->spiralLen * PIT_OPEN_POS)
         Animation_SetFrame(&game->finishAnim, frame);
@@ -669,10 +691,13 @@ void Game_UpdateOutro(Engine *engine, Game* game) {
         game->particles.anim.color.b = 255;
         game->particles.anim.scale = 1.5;
 
-        game->particles.x = game->chain.balls[0].x;
-        game->particles.y = game->chain.balls[0].y;
-        game->particles.pos = game->chain.balls[0].pos;
-        game->particles.prevPos = game->chain.balls[0].pos;
+        // The chain is empty at this point (win condition). Do not read the
+        // stale balls[0]; start the victory sweep at the beginning of the
+        // spiral, like the intro sweep does.
+        game->particles.x = (game->lvl->spiralStart.x + 104) * engine->scale_x;
+        game->particles.y = game->lvl->spiralStart.y * engine->scale_y;
+        game->particles.pos = 0;
+        game->particles.prevPos = 0;
 
         game->score += 100;
         Engine_PlaySound(engine, SND_ENDOFLEVELPOP1);
