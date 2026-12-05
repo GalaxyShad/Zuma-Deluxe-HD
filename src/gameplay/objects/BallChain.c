@@ -135,8 +135,11 @@ char BallChain_CollidesFront(BallChain* ballChain, int idx, int collideDist) {
 
 void BallChain_Append(BallChain* ballChain, Level* lvl, LevelSettings* settings) {
 	bool isSingle = 0;
-	char color;
-	if (ballChain->balls[ballChain->len-1].isSingle) {
+	char color = randInt(0, ballChain->ballColors - 1);
+
+	if (ballChain->len == 0) {
+		// empty chain: no neighbor to differ from, any color works
+	} else if (ballChain->balls[ballChain->len-1].isSingle) {
 		color = ballChain->balls[ballChain->len-1].color;
 		while (color == ballChain->balls[ballChain->len-1].color)
 			color = randInt(0, ballChain->ballColors - 1);
@@ -194,15 +197,13 @@ void BallChain_Update(Engine *engine, BallChain* ballChain, SpiralDot* spiral, i
 			Ball* preBall = &ballChain->balls[i+1];
 			if (BallChain_CollidesBack(ballChain, i, BALLS_CHAIN_PAD_ROUGH)) {
 				if (ball->goBack) {
-					for (int j = i; j < ballChain->len; j++) {
-						ballChain->balls[j].spd = ballChain->balls[i].spd / BALL_WEIGHT_RATIO;
-
-						if (!BallChain_CollidesBack(ballChain, j, BALLS_CHAIN_PAD_ROUGH)) {
-							Engine_PlaySound(engine, SND_BALLCLICK1);
-							break;
-						}
-					}
-					ballChain->balls[i].spd = 0;
+					// Same-colored groups met across the gap. Merge them:
+					// adopt the rear segment speed. Do NOT kick the rear
+					// segment backwards (the old impulse with a negative
+					// spd made the groups bounce apart forever).
+					Engine_PlaySound(engine, SND_BALLCLICK1);
+					ball->spd = preBall->spd;
+					ball->goBack = false;
 
 					if (!ballChain->balls[i].isExploding && !ballChain->isEndReached) {
 						int start, end;
@@ -241,8 +242,6 @@ void BallChain_Update(Engine *engine, BallChain* ballChain, SpiralDot* spiral, i
 							ballChain->balls[i + 1].combo = 0;
 						}
 					}
-
-					ball->goBack = false;
 				} else {
 					ball->spd = preBall->spd;
 				}
