@@ -33,6 +33,17 @@ A remake of the legendary 2003 PopCap game with improved textures and support fo
 > [!WARNING]
 > This build is from 2021 and is only for Windows x86. The current code has changed a lot since then, so to play the latest version build it from source.
 
+## Install on Linux with Shelscript (2026)
+ [⬇ Download ZumaHD Shellscritpt install ZumaHD-on-Linux.sh ⬇](https://github.com/rodrigosiqq/Zuma-Deluxe-HD-with-shell-script-install-linux/blob/master/installZumaHD-on-Linux.sh) 
+
+
+```
+> chmod +x ZumaHD-on-Linux.sh
+> ./ZumaHD-on-Linux.sh
+```
+
+
+
 ## How to Build
 
 ### Requirements
